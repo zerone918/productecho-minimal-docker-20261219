@@ -2,13 +2,28 @@ import os, json, socket, urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from datetime import datetime, timezone
 
+def fetch(url):
+    req = urllib.request.Request(url, headers={'User-Agent': 'productecho-minimal/1.0'})
+    with urllib.request.urlopen(req, timeout=4) as r:
+        return json.loads(r.read().decode())
+
 def geo():
+    errors = []
     try:
-        with urllib.request.urlopen('https://ipapi.co/json/', timeout=3) as r:
-            d = json.loads(r.read().decode())
-        return {k: d.get(k) for k in ('ip','city','region','country_name','country_code','timezone','org')}
+        d = fetch('http://ip-api.com/json/?fields=status,country,countryCode,regionName,city,timezone,query,org')
+        if d.get('status') == 'success':
+            return {'ip': d.get('query'), 'city': d.get('city'), 'region': d.get('regionName'), 'country_name': d.get('country'), 'country_code': d.get('countryCode'), 'timezone': d.get('timezone'), 'org': d.get('org'), 'source': 'ip-api.com'}
+        errors.append(str(d))
     except Exception as e:
-        return {'error': str(e)}
+        errors.append('ip-api: ' + str(e))
+    try:
+        d = fetch('https://ipwho.is/')
+        if d.get('success'):
+            return {'ip': d.get('ip'), 'city': d.get('city'), 'region': d.get('region'), 'country_name': d.get('country'), 'country_code': d.get('country_code'), 'timezone': (d.get('timezone') or {}).get('id'), 'org': (d.get('connection') or {}).get('org'), 'source': 'ipwho.is'}
+        errors.append(str(d))
+    except Exception as e:
+        errors.append('ipwho: ' + str(e))
+    return {'error': '; '.join(errors)}
 
 class H(BaseHTTPRequestHandler):
     def do_GET(self):
